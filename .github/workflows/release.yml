@@ -11,6 +11,7 @@ on:
       - scripts/sign-ci
       - Resources/*.entitlements
       - Resources/Info.plist
+      - Packages/UpTilCore/Sources/UpTilCore/MCPControl.swift
       - Project.swift
   push:
     tags: ['v*']

@@ -8,6 +8,11 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     echo "Expected a numeric major.minor.patch version in Resources/Info.plist" >&2
     exit 1
 fi
+cli_version=$(sed -n 's/.*let serverVersion = "\(.*\)"$/\1/p' Packages/UpTilCore/Sources/UpTilCore/MCPControl.swift)
+if [[ "$cli_version" != "$version" ]]; then
+    echo "serverVersion in MCPControl.swift is '$cli_version', but Resources/Info.plist has '$version'" >&2
+    exit 1
+fi
 
 mise run app:generate
 mise exec -- tuist xcodebuild build \
