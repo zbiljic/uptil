@@ -1,0 +1,26 @@
+#!/bin/bash
+# Run only on an ephemeral, hosted macOS runner.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || {
+    echo "Run scripts/sign-ci only on a GitHub-hosted runner" >&2
+    exit 1
+}
+umask 077
+: "${RUNNER_TEMP:?}" "${MACOS_SIGNING_P12:?}" "${MACOS_SIGNING_P12_PASSWORD:?}"
+: "${ASC_KEY_ID:?}" "${ASC_ISSUER_ID:?}" "${ASC_PRIVATE_KEY_P8:?}" "${APPLE_TEAM_ID:?}"
+work=$(mktemp -d "$RUNNER_TEMP/release.XXXXXXXX")
+keychain="$work/release.keychain-db"
+trap 'security delete-keychain "$keychain" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+password=$(openssl rand -hex 32)
+security create-keychain -p "$password" "$keychain"
+security set-keychain-settings -lut 5400 "$keychain"
+security unlock-keychain -p "$password" "$keychain"
+security list-keychains -d user -s "$keychain"
+printf '%s' "$MACOS_SIGNING_P12" | base64 -D > "$work/signing.p12"
+security import "$work/signing.p12" -k "$keychain" -P "$MACOS_SIGNING_P12_PASSWORD" -T /usr/bin/codesign
+security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+unset MACOS_SIGNING_P12 MACOS_SIGNING_P12_PASSWORD
+rm "$work/signing.p12"
+# The stapled ticket ships in the app and must stay world-readable.
+umask 022
+python3 -I scripts/release.py sign
