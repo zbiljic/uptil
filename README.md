@@ -26,17 +26,11 @@ Prebuilt [releases](https://github.com/zbiljic/uptil/releases) are being
 prepared. Once published, download `UpTil-VERSION-arm64.zip`, open it, and move
 `UpTil.app` to `/Applications`.
 
-Releases are ad hoc signed and not notarized. UpTil is sandboxed, has no
-network access, and asks for no permissions. If macOS blocks opening it, go to
-**System Settings → Privacy & Security → Open Anyway**, then confirm **Open**
-([Apple's guide](https://support.apple.com/en-us/102445)). Alternatively, if
-you trust the downloaded release, remove its quarantine attribute, then open
-UpTil again:
+Check the release notes for signing status. Ad hoc signed builds, such as older
+releases, lack an Apple notarization ticket. For a notarized release, verify
+the ZIP checksum if macOS reports a problem and report unexpected warnings.
 
-```sh
-xattr -dr com.apple.quarantine /Applications/UpTil.app
-```
-
+UpTil is sandboxed, has no network access, and asks for no permissions.
 UpTil has no Dock icon; look for `⟩˄⟨` in the menu bar. If it is missing, the
 menu bar may be full, or a menu bar manager may be hiding it. To start UpTil
 at login, add it in **System Settings → General → Login Items**.

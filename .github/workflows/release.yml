@@ -1,9 +1,19 @@
 name: Release
 
 on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - .config/mise/tasks/package
+      - .config/mise/conf.d/package.toml
+      - scripts/*release.py
+      - scripts/sign-ci
+      - Resources/*.entitlements
+      - Resources/Info.plist
+      - Project.swift
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
 
 permissions:
   contents: read
@@ -13,28 +23,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
-    name: Package and draft release
+  build:
     runs-on: macos-26
-    timeout-minutes: 30
-    permissions:
-      contents: write
-
+    timeout-minutes: 40
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
-
-      - name: Validate release tag
-        shell: bash
+      - name: Require a commit on main and matching version
+        if: github.event_name != 'pull_request'
         run: |
-          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Resources/Info.plist)
-          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ || "$GITHUB_REF_NAME" != "v$version" ]]; then
-            echo "::error::Release tag must be v$version, matching Resources/Info.plist"
-            exit 1
+          set -euo pipefail
+          # Later merges to main must not block a rehearsed commit.
+          git merge-base --is-ancestor HEAD refs/remotes/origin/main
+          version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+          else
+            test "$GITHUB_REF" = "refs/tags/v$version"
           fi
-
       - name: Select Xcode 26.6
         run: sudo xcode-select --switch /Applications/Xcode_26.6.app/Contents/Developer
 
@@ -47,22 +55,92 @@ jobs:
       - name: Package app and bundled CLI
         run: mise run package
 
-      - name: Create draft GitHub release
+      - run: mise run package:test
+      - run: mise run package:inspect
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request'
+        with:
+          name: package
+          path: dist/*-arm64.zip
+          if-no-files-found: error
+          # Signing may wait for environment approval.
+          retention-days: 7
+          overwrite: true
+
+  sign:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: macos-26
+    environment: macos-release
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: dist
+      - name: Sign, notarize and staple
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          MACOS_SIGNING_P12: ${{ secrets.MACOS_SIGNING_P12 }}
+          MACOS_SIGNING_P12_PASSWORD: ${{ secrets.MACOS_SIGNING_P12_PASSWORD }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_P8: ${{ secrets.ASC_PRIVATE_KEY_P8 }}
+        run: bash scripts/sign-ci
+      - uses: actions/upload-artifact@v7
+        with:
+          name: candidate
+          path: dist/signed/
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  verify:
+    needs: sign
+    runs-on: macos-26
+    timeout-minutes: 15
+    outputs:
+      digest: ${{ steps.check.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: candidate
+          path: dist/signed
+      - id: check
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: |
+          digest=$(python3 -I scripts/release.py verify)
+          # Bash 3.2 on macOS ignores a failed [[ ]] under set -e.
+          [[ "$digest" =~ ^[a-f0-9]{64}$ ]] || exit 1
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  draft:
+    if: github.event_name == 'push'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: candidate
+      - name: Create draft from verified bytes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        shell: bash
+          DIGEST: ${{ needs.verify.outputs.digest }}
         run: |
-          archive="dist/UpTil-${GITHUB_REF_NAME#v}-arm64.zip"
-          cat > "$RUNNER_TEMP/release-notes.md" <<'EOF'
-          macOS app and bundled `uptil` CLI for Apple silicon Macs; requires macOS 14 or later.
-
-          This build is ad hoc signed and not notarized. If you trust this release and macOS blocks it, try opening UpTil, then use System Settings → Privacy & Security → Open Anyway.
-
-          UpTil runs in the menu bar and has no Dock icon.
-          EOF
+          set -euo pipefail
+          archive="UpTil-${GITHUB_REF_NAME#v}-arm64.zip"
+          printf '%s  %s\n' "$DIGEST" "$archive" > "$archive.sha256"
+          sha256sum --check "$archive.sha256"
           gh release create "$GITHUB_REF_NAME" "$archive" "$archive.sha256" \
-            --verify-tag \
-            --draft \
-            --title "UpTil $GITHUB_REF_NAME" \
-            --notes-file "$RUNNER_TEMP/release-notes.md"
+            --verify-tag --draft --title "UpTil $GITHUB_REF_NAME" \
+            --notes "Developer ID signed and notarized macOS app and bundled CLI for Apple silicon Macs running macOS 14 or later. UpTil runs in the menu bar and has no Dock icon."
