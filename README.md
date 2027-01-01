@@ -22,9 +22,9 @@ closing the lid, and system power policy still apply.
 
 ## Installation
 
-Prebuilt [releases](https://github.com/zbiljic/uptil/releases) are being
-prepared. Once published, download `UpTil-VERSION-arm64.zip`, open it, and move
-`UpTil.app` to `/Applications`.
+Download `UpTil-VERSION-arm64.zip` from the
+[latest release](https://github.com/zbiljic/uptil/releases/latest), open it, and
+move `UpTil.app` to `/Applications`.
 
 Check the release notes for signing status. Ad hoc signed builds, such as older
 releases, lack an Apple notarization ticket. For a notarized release, verify
