@@ -23,6 +23,31 @@ signing; no Apple Developer ID or signing secrets are needed, and the build is
 not notarized. Review the draft and CI results, then click **Publish release**
 on GitHub.
 
+## Local checks
+
+`mise run package:test` tests the release scripts offline. After
+`mise run package`, `mise run package:inspect` checks the ad hoc package.
+
+A real local submission needs a valid signing identity in your keychain and
+these environment variables:
+
+- APPLE_TEAM_ID for both signing and verifying.
+- To notarize, either NOTARY_PROFILE, the name of a saved notarytool profile,
+  or ASC_KEY_ID, ASC_ISSUER_ID and ASC_PRIVATE_KEY_P8 for an App Store Connect
+  team key. ASC_PRIVATE_KEY_P8 holds the key itself, not a path to it.
+  NOTARY_PROFILE wins if both are set.
+
+```sh
+export APPLE_TEAM_ID=YOURTEAMID NOTARY_PROFILE=mac-releases
+mise run package:sign
+```
+
+This signs the package into `dist/signed` and verifies it. Signing first
+removes any earlier signed ZIP of the same version. Only use dist/signed after
+the task succeeds. If Apple times out, check notarytool history and the
+submission log before resubmitting. A failed run must never be replaced with an
+ad hoc ZIP.
+
 ## Release notes
 
 The release description can be edited before or after publishing, on GitHub
