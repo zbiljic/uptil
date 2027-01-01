@@ -1,7 +1,9 @@
 # Releasing UpTil
 
-Set the version and build number in `Resources/Info.plist`, then run
-`mise run check` and the [checks before releasing](#checks-before-releasing).
+Set the version and build number in `Resources/Info.plist` and the same version
+in `serverVersion` in `Packages/UpTilCore/Sources/UpTilCore/MCPControl.swift`.
+`mise run package` fails if the two versions differ. Then run `mise run check`
+and the [checks before releasing](#checks-before-releasing).
 Commit and push the release changes to main, rehearse that commit, then tag it.
 
 CI builds the release ZIP. It includes the app and its bundled `uptil` CLI for
