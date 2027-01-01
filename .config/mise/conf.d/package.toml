@@ -1,3 +1,18 @@
 [tasks."package:clean"]
 description = "Remove packaged release artifacts"
 run = "rm -rf dist"
+
+[tasks."package:test"]
+description = "Test the release scripts offline"
+run = "python3 -IB scripts/test-release.py"
+
+[tasks."package:inspect"]
+description = "Check the ad hoc package"
+run = "python3 -I scripts/release.py inspect"
+
+[tasks."package:sign"]
+description = "Sign, notarize and verify the package with credentials from the environment"
+run = [
+    "python3 -I scripts/release.py sign",
+    "python3 -I scripts/release.py verify",
+]
